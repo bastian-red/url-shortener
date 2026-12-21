@@ -169,7 +169,7 @@ expired.
 
 ## Running it
 
-Requirements: Node 20, pnpm 9, Go 1.27, Docker.
+Requirements: Node 24, pnpm 9, Go 1.27, Docker.
 
 ```bash
 git clone https://github.com/bastian-red/url-shortener.git
