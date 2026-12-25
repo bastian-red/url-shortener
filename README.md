@@ -182,6 +182,7 @@ sed -i "s|^VISITOR_HASH_SECRET=|VISITOR_HASH_SECRET=$(openssl rand -base64 32)|"
 
 docker compose -f infra/docker-compose.yml up -d   # Postgres :5442, Redis :6388
 pnpm geo:download                                  # DB-IP City Lite, once (~60 MB)
+pnpm db:generate                                   # the Prisma client
 pnpm db:deploy
 pnpm db:seed                                       # six links, 49,000 clicks over 30 days
 

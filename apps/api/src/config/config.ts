@@ -123,11 +123,11 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     rateLimitGlobal: positiveInt,
     rateLimitAuth: positiveInt,
     rateLimitCreate: positiveInt,
-    linkCacheTtlSeconds: positiveInt.default('86400'),
-    analyticsCacheTtlSeconds: positiveInt.default('60'),
+    linkCacheTtlSeconds: positiveInt.default(86_400),
+    analyticsCacheTtlSeconds: positiveInt.default(60),
   });
 
-  const parsed = schema.safeParse({
+  const values = {
     nodeEnv: env.NODE_ENV,
     appVersion: env.APP_VERSION,
     port: env.PORT !== undefined && env.PORT.trim() !== '' ? env.PORT : env.API_PORT,
@@ -144,6 +144,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     // Blank in .env.example means "the default", not zero.
     linkCacheTtlSeconds: blankToUndefined(env.LINK_CACHE_TTL_SECONDS),
     analyticsCacheTtlSeconds: blankToUndefined(env.ANALYTICS_CACHE_TTL_SECONDS),
+  };
+  // zod's own text for a missing name is "expected string, received undefined".
+  const parsed = schema.safeParse(values, {
+    error: (issue) => (issue.input === undefined ? 'Required' : undefined),
   });
 
   if (!parsed.success) {

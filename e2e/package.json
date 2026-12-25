@@ -10,7 +10,7 @@
     "@links/config": "workspace:*",
     "@links/shared": "workspace:*",
     "@playwright/test": "1.66.1",
-    "@types/node": "^20.17.6",
+    "@types/node": "^24.0.0",
     "@types/pngjs": "^6.0.5",
     "jsqr": "^1.4.0",
     "pngjs": "^7.0.0",

@@ -15,7 +15,7 @@
     "generate": "prisma generate",
     "migrate:dev": "prisma migrate dev --create-only",
     "migrate:deploy": "prisma migrate deploy",
-    "migrate:diff": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script",
+    "migrate:diff": "prisma migrate diff --from-empty --to-schema prisma/schema.prisma --script",
     "studio": "prisma studio",
     "seed": "tsx prisma/seed.mts",
     "build": "prisma generate && tsc -p tsconfig.json",
@@ -23,23 +23,22 @@
     "test": "vitest run",
     "recount": "tsx prisma/recount.mts"
   },
-  "prisma": {
-    "seed": "tsx prisma/seed.mts"
-  },
   "dependencies": {
     "@links/shared": "workspace:*",
-    "@prisma/client": "^5.22.0"
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1"
   },
   "devDependencies": {
     "@links/click-worker": "workspace:*",
     "@links/config": "workspace:*",
-    "@types/node": "^20.17.6",
+    "@types/node": "^24.0.0",
     "@types/pg": "^8.11.10",
     "ioredis": "^5.4.2",
     "pg": "^8.13.1",
-    "prisma": "^5.22.0",
+    "prisma": "^7.10.1",
     "tsx": "^4.23.16",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }

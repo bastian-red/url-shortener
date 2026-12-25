@@ -11,6 +11,7 @@
  *   link can be created or edited, and the throttler's storage is Redis too.
  */
 import { Inject, Injectable } from '@nestjs/common';
+import { pingDatabase } from '@links/db';
 import type { Health, HealthCheck } from '@links/shared';
 
 import { API_CONFIG, type ApiConfig } from '../config/config';
@@ -29,9 +30,7 @@ export class HealthService {
 
   async report(): Promise<Health> {
     const checks = await Promise.all([
-      timed('postgres', async () => {
-        await this.prisma.client.$queryRaw`SELECT 1`;
-      }),
+      timed('postgres', () => pingDatabase(this.prisma.client)),
       timed('redis', async () => {
         await this.redis.client.ping();
       }),

@@ -4,6 +4,7 @@ import { useActionState, useEffect, useRef, useState } from 'react';
 
 import type { CreateState } from '../app/(app)/actions';
 import { looksLikeUrl } from '../lib/paste';
+import { keepFields } from '../lib/submit-form';
 import { CopyButton } from './copy-button';
 
 interface Props {
@@ -81,7 +82,13 @@ export function CommandBar({ action, shortOrigin }: Props) {
         </h1>
         <span className="command-hint">Paste anywhere on this page, then press Enter</span>
       </div>
-      <form ref={form} action={formAction} className="command-form" noValidate>
+      <form
+        ref={form}
+        action={formAction}
+        onSubmit={keepFields(formAction)}
+        className="command-form"
+        noValidate
+      >
         <input ref={offset} type="hidden" name="tzOffset" defaultValue="0" />
         <div className="command-row">
           <label className="visually-hidden" htmlFor="url">

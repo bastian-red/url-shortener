@@ -90,7 +90,7 @@ echo "integration: redirect service (Go) against real Redis"
 (cd services/redirect && REDIS_TEST_URL="$REDIS_URL" go test -count=1 -race ./internal/...)
 
 echo "integration: click worker crash test"
-pnpm --filter @links/click-worker exec vitest run --config vitest.integration.config.ts
+pnpm --filter @links/click-worker exec vitest run --config vitest.integration.config.mts
 
 echo "integration: starting redirect :${REDIRECT_PORT_IT} and worker :${WORKER_PORT_IT}"
 REDIRECT_PORT="$REDIRECT_PORT_IT" TRUST_PROXY_HOPS=1 APP_BASE_URL="${APP_BASE_URL:-http://localhost:3000}" \
@@ -109,9 +109,9 @@ done
 
 echo "integration: API suite"
 if [[ $# -gt 0 ]]; then
-  pnpm --filter @links/api exec vitest run --config vitest.integration.config.ts "$@"
+  pnpm --filter @links/api exec vitest run --config vitest.integration.config.mts "$@"
 else
-  pnpm --filter @links/api exec vitest run --config vitest.integration.config.ts
+  pnpm --filter @links/api exec vitest run --config vitest.integration.config.mts
 fi
 
 # The seed and every suite above went through the worker's writer; one last

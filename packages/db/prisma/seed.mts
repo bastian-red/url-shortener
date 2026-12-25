@@ -32,9 +32,7 @@ import { CLICK_COUNT_PREFIX, idSchema, LINK_CACHE_PREFIX, slugSchema } from '@li
 import { hashPassword } from '@links/shared/server';
 import { classify, hourOf, visitorHash, writeBatch, type EnrichedClick } from '@links/click-worker';
 
-import pkg from '../generated/client/index.js';
-
-const { PrismaClient } = pkg;
+import { createPrismaClient } from '../src/client.js';
 
 const DEMO_EMAIL = 'demo@links.test';
 const DEMO_PASSWORD = 'demo-password-2026';
@@ -267,7 +265,7 @@ async function main(): Promise<void> {
   // The seed's visitors are synthetic, so the secret only has to be stable.
   const secret = process.env.VISITOR_HASH_SECRET?.trim() || 'seed-visitor-secret-not-a-real-one';
 
-  const prisma = new PrismaClient();
+  const prisma = createPrismaClient({ url: databaseUrl });
   const pool = new pg.Pool({ connectionString: databaseUrl, max: 2 });
   try {
     await prisma.user.deleteMany({ where: { OR: [{ id: USER_ID }, { email: DEMO_EMAIL }] } });

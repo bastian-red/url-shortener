@@ -42,8 +42,19 @@ export const passwordSchema = z.string().min(12).max(200);
 export const SLUG_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{2,63}$/u;
 export const slugSchema = z.string().regex(SLUG_PATTERN, 'a slug: 3-64 of A-Z a-z 0-9 - _');
 
-/** An ISO 8601 instant. Always UTC on the wire; rendering picks a zone. */
-export const instantSchema = z.string().datetime();
+const withSeconds = z.iso.datetime();
+const toTheMinute = z.iso.datetime({ precision: -1 });
+
+/**
+ * An ISO 8601 instant. Always UTC on the wire; rendering picks a zone. Seconds may
+ * be left out, which zod only accepts as a precision of its own.
+ */
+export const instantSchema = z
+  .string()
+  .refine(
+    (value) => withSeconds.safeParse(value).success || toTheMinute.safeParse(value).success,
+    'Invalid datetime',
+  );
 
 export type Id = z.infer<typeof idSchema>;
 export type Slug = z.infer<typeof slugSchema>;

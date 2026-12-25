@@ -6,6 +6,7 @@ import type { Link } from '@links/shared';
 
 import type { EditState } from '../app/(app)/actions';
 import { isoToLocal } from '../lib/datetime';
+import { keepFields } from '../lib/submit-form';
 
 interface Props {
   readonly link: Link;
@@ -20,14 +21,19 @@ export function EditLink({ link, timeZone, action }: Props) {
     field: null,
     saved: false,
   });
+  const form = useRef<HTMLFormElement>(null);
   const offset = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (offset.current) offset.current.value = String(new Date().getTimezoneOffset());
   }, []);
+  // Once saved, show the link as the server stored it: the API trims and normalises.
+  useEffect(() => {
+    if (state.saved) form.current?.reset();
+  }, [state]);
   const invalid = (field: string) => (state.field === field ? true : undefined);
 
   return (
-    <form action={formAction} className="edit">
+    <form ref={form} action={formAction} onSubmit={keepFields(formAction)} className="edit">
       <input type="hidden" name="id" value={link.id} />
       <input ref={offset} type="hidden" name="tzOffset" defaultValue="0" />
       <div className="edit-grid">

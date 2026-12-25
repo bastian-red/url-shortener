@@ -46,7 +46,7 @@ const qrQuery = z.object({
     .regex(/^\d+$/u)
     .transform(Number)
     .pipe(z.number().int().min(128).max(2048))
-    .default('512'),
+    .default(512),
   download: z.enum(['0', '1']).default('0'),
 });
 

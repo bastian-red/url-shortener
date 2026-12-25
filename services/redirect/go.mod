@@ -1,6 +1,6 @@
 module github.com/bastian-red/url-shortener/services/redirect
 
-go 1.27.3
+go 1.27.5
 
 require (
 	github.com/jackc/pgx/v5 v5.11.0

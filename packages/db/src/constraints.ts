@@ -5,17 +5,14 @@
  * wording and changes it between minor versions; the constraint name is ours and
  * is set explicitly in the migration.
  *
- * Two vocabularies, because two clients report the same violation differently:
- * Prisma's typed client raises `PrismaClientKnownRequestError` with a `code` like
- * `P2002`, while `$queryRaw` surfaces the SQLSTATE (`23505`) instead.
+ * Prisma's own `code` depends on how the write was made, so `errors.ts` reads the
+ * SQLSTATE of the Postgres error underneath instead.
  */
 
-// --- Prisma's typed client -------------------------------------------------
-export const PRISMA_UNIQUE_VIOLATION = 'P2002';
-export const PRISMA_FOREIGN_KEY_VIOLATION = 'P2003';
+/** A write that expected a row and found none. The one code Prisma raises by itself. */
 export const PRISMA_NOT_FOUND = 'P2025';
 
-// --- SQLSTATE, as seen through $queryRaw -----------------------------------
+// --- SQLSTATE --------------------------------------------------------------
 export const PG_UNIQUE_VIOLATION = '23505';
 export const PG_FOREIGN_KEY_VIOLATION = '23503';
 export const PG_CHECK_VIOLATION = '23514';
@@ -75,12 +72,3 @@ export const RAW_TABLES = Object.freeze({
 });
 
 export const FUNCTIONS = Object.freeze({ ENSURE_CLICK_PARTITIONS });
-
-/**
- * The COLUMNS each unique index covers, as Postgres names them. The typed client
- * reports a unique violation's columns in `meta.target`, never the index name.
- */
-export const UNIQUE_INDEX_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [USER_EMAIL_UNIQUE]: Object.freeze(['email']),
-  [LINK_SLUG_UNIQUE]: Object.freeze(['slug']),
-});

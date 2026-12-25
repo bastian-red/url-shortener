@@ -72,14 +72,20 @@ try {
       'prisma',
       'migrate',
       'diff',
-      '--from-url',
-      databaseUrl,
+      // The url in packages/db/prisma.config.ts, which `env` below points at the
+      // database being checked.
+      '--from-config-datasource',
       // Relative to `cwd` below, which is packages/db.
-      '--to-schema-datamodel',
+      '--to-schema',
       'prisma/schema.prisma',
       '--script',
     ],
-    { cwd: dbPackage, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
+    {
+      cwd: dbPackage,
+      encoding: 'utf8',
+      env: { ...process.env, DIRECT_DATABASE_URL: databaseUrl },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
   );
 } catch (error) {
   // Stderr is reported rather than discarded: a prisma that cannot reach the
@@ -107,13 +113,17 @@ if (meaningful !== '' && !/this is an empty migration/iu.test(meaningful)) {
 
 // --- 2. The objects Prisma's datamodel cannot see --------------------------
 
-const { PrismaClient } = await import(join(dbPackage, 'generated', 'client', 'index.js')).then(
-  (module) => module.default ?? module,
-);
-const { CHECK_CONSTRAINTS, FUNCTIONS, INDEXES, RAW_TABLES, UNIQUE_INDEXES, CLICKS_TABLE } =
-  await import(join(dbPackage, 'dist', 'index.js')).then((module) => module.default ?? module);
+const {
+  createPrismaClient,
+  CHECK_CONSTRAINTS,
+  FUNCTIONS,
+  INDEXES,
+  RAW_TABLES,
+  UNIQUE_INDEXES,
+  CLICKS_TABLE,
+} = await import(join(dbPackage, 'dist', 'index.js')).then((module) => module.default ?? module);
 
-const prisma = new PrismaClient({ datasources: { db: { url: databaseUrl } } });
+const prisma = createPrismaClient({ url: databaseUrl });
 try {
   const constraints = await prisma.$queryRaw`
     SELECT conname FROM pg_constraint WHERE contype = 'c'
@@ -136,7 +146,7 @@ try {
   }
 
   const tables = await prisma.$queryRaw`
-    SELECT c.relname, c.relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+    SELECT c.relname, c.relkind::text AS relkind FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
      WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p')
   `;
   const kinds = new Map(tables.map((row) => [row.relname, row.relkind]));
