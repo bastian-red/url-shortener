@@ -7,7 +7,7 @@
     "dev": "go run ./cmd/redirect",
     "build": "CGO_ENABLED=0 go build -trimpath -o bin/redirect ./cmd/redirect",
     "typecheck": "go vet ./...",
-    "test": "go test ./internal/...",
+    "test": "go test -count=1 ./internal/...",
     "test:integration": "go test -count=1 -race ./internal/... ./loadtest/..."
   }
 }

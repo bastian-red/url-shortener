@@ -72,6 +72,7 @@
     },
     "@links/db#test": {
       "dependsOn": ["build"],
+      "env": ["TZ"],
       "outputs": ["coverage/**"]
     },
     "dev": {
@@ -82,8 +83,11 @@
     "typecheck": {
       "dependsOn": ["^build"]
     },
+    // The unit tests run a second time in another time zone. TZ is in the cache key so
+    // that run is executed, not replayed from the first one.
     "test": {
       "dependsOn": ["^build"],
+      "env": ["TZ"],
       "outputs": ["coverage/**"]
     },
     "test:integration": {
