@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { idSchema, instantSchema, slugSchema } from './primitives';
+import { idSchema, instantSchema, slugSchema, storableText } from './primitives';
 
 /**
  * Link contracts: what the web app sends to `apps/api` and what it gets back.
@@ -21,7 +21,7 @@ export const createLinkSchema = z.object({
   url: destinationSchema,
   /** Omitted: the API generates a 7-character base62 slug. */
   slug: slugSchema.optional(),
-  title: z.string().trim().max(120).optional(),
+  title: storableText.trim().max(120).optional(),
   expiresAt: instantSchema.nullable().optional(),
   maxClicks: z.number().int().positive().max(MAX_CLICK_LIMIT).nullable().optional(),
 });
@@ -34,7 +34,7 @@ export const createLinkSchema = z.object({
 export const updateLinkSchema = z
   .object({
     url: destinationSchema.optional(),
-    title: z.string().trim().max(120).nullable().optional(),
+    title: storableText.trim().max(120).nullable().optional(),
     expiresAt: instantSchema.nullable().optional(),
     maxClicks: z.number().int().positive().max(MAX_CLICK_LIMIT).nullable().optional(),
     disabled: z.boolean().optional(),

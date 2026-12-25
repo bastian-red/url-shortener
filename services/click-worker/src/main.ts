@@ -25,6 +25,12 @@ async function main(): Promise<void> {
   // Prisma's `?schema=public` is not a libpq parameter; pg ignores unknown
   // query parameters, so the same DATABASE_URL works here unchanged.
   const pool = new Pool({ connectionString: config.databaseUrl, max: 4 });
+  // `pg` emits 'error' on a connection that drops, and with no listener that ends the
+  // process. A query in flight still rejects, and the loop retries its batch.
+  pool.on('connect', (client) => {
+    client.on('error', (error) => log('postgres_connection_lost', { error: String(error) }));
+  });
+  pool.on('error', () => undefined);
   const redis = new Redis(config.redisUrl, { maxRetriesPerRequest: null, lazyConnect: false });
 
   const maintenance = async () => {

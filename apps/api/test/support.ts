@@ -17,9 +17,11 @@ import type { SessionUser } from '@links/shared';
 import { mintServiceToken } from '@links/shared/server';
 import type { INestApplication } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { Redis } from 'ioredis';
 
 import { AppModule } from '../src/app.module';
+import { useJsonBody } from '../src/common/json-body';
 
 export const AUTH_SECRET = required('AUTH_SECRET', process.env.AUTH_SECRET);
 export const DATABASE_URL = required('DATABASE_URL', process.env.DATABASE_URL);
@@ -43,11 +45,11 @@ export interface Harness {
 export async function boot(): Promise<Harness> {
   // The same body parser and proxy trust main.ts sets up, so the harness runs
   // the program that ships.
-  const app = await NestFactory.create<
-    INestApplication & { set(key: string, value: unknown): void }
-  >(AppModule, {
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     logger: ['error'],
+    bodyParser: false,
   });
+  useJsonBody(app);
   app.set('trust proxy', 1);
   app.enableShutdownHooks();
   await app.listen(0, '127.0.0.1');

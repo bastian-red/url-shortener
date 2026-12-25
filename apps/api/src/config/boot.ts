@@ -20,7 +20,7 @@ export class BootError extends Error {
 }
 
 /**
- * The JSON body ceiling `main.ts` gives express. The largest body this API
+ * The JSON body ceiling. The largest body this API
  * accepts is a link with a 2,048-character URL; 64 KB is that with room.
  */
 export const JSON_BODY_LIMIT_BYTES = 65_536;

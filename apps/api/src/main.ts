@@ -13,7 +13,8 @@ import { NestFactory } from '@nestjs/core';
 import type { NestExpressApplication } from '@nestjs/platform-express';
 
 import { AppModule } from './app.module';
-import { JSON_BODY_LIMIT_BYTES, assertBootable } from './config/boot';
+import { useJsonBody } from './common/json-body';
+import { assertBootable } from './config/boot';
 import { loadConfig } from './config/config';
 
 async function main(): Promise<void> {
@@ -25,13 +26,11 @@ async function main(): Promise<void> {
     // a line per request; that is a reverse proxy's job, and in development it is
     // noise that hides the one warning that matters.
     logger: ['error', 'warn'],
-    // The body parser is configured below with an explicit ceiling instead.
+    // `useJsonBody` sets it up with an explicit ceiling instead.
     bodyParser: false,
   });
 
-  // An explicit ceiling, checked against MAX_ANSWERS_BYTES by `assertBootable`.
-  // Express's default is 100 KB, which a large draft can exceed honestly.
-  app.useBodyParser('json', { limit: JSON_BODY_LIMIT_BYTES });
+  useJsonBody(app);
 
   // Anonymous budgets key on the client address, which the web app forwards in
   // `x-forwarded-for`. One hop is trusted -- the web server -- and not more:
