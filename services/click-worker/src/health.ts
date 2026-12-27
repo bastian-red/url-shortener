@@ -73,6 +73,7 @@ export async function healthReport(
 }
 
 export async function pipelineStats(redis: Redis, worker: WorkerStats): Promise<PipelineStats> {
+  if (redis.status !== 'ready') throw new Error('Redis is not answering');
   const [groups, length] = await Promise.all([
     redis.xinfo('GROUPS', CLICK_STREAM) as Promise<unknown[][]>,
     redis.xlen(CLICK_STREAM),

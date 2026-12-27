@@ -85,7 +85,10 @@ export class LinksService {
         where: { linkId: { in: ids }, hour: { gte: since } },
         select: { linkId: true, hour: true, clicks: true },
       }),
-      this.redis.client.mget(rows.map((r) => `${CLICK_COUNT_PREFIX}${r.slug}`)),
+      // Without Redis the counts come from Postgres, which is a few seconds behind.
+      this.redis.client
+        .mget(rows.map((r) => `${CLICK_COUNT_PREFIX}${r.slug}`))
+        .catch((): (string | null)[] => []),
     ]);
 
     const totalBy = new Map(totals.map((t) => [t.linkId, t._sum]));
@@ -265,7 +268,7 @@ export class LinksService {
         where: { linkId: row.id },
         _sum: { clicks: true, bots: true },
       }),
-      this.redis.client.get(`${CLICK_COUNT_PREFIX}${row.slug}`),
+      this.redis.client.get(`${CLICK_COUNT_PREFIX}${row.slug}`).catch(() => null),
     ]);
     const clicks = sum._sum.clicks ?? 0;
     return {

@@ -11,6 +11,7 @@ import {
   isCheckViolation,
   isForeignKeyViolation,
   isNotFound,
+  isUnavailable,
   isUniqueViolation,
   violatedUniqueIndex,
 } from './errors';
@@ -88,6 +89,40 @@ describe('isNotFound', () => {
   it('is P2025 and nothing else', () => {
     expect(isNotFound(NOT_FOUND)).toBe(true);
     expect(isNotFound(unique('P2002', LINK_SLUG_UNIQUE))).toBe(false);
+  });
+});
+
+describe('isUnavailable', () => {
+  const unreachable = { kind: 'DatabaseNotReachable', host: '127.0.0.1', port: 5432 };
+  it.each([
+    [
+      'a refused connection',
+      { code: 'P1001', meta: { driverAdapterError: { cause: unreachable } } },
+    ],
+    [
+      'the same from raw SQL',
+      { code: 'P2010', meta: { driverAdapterError: { cause: unreachable } } },
+    ],
+    ['a dropped connection', new Error('Connection terminated unexpectedly')],
+    [
+      'a server that accepts and never answers',
+      new Error('Connection terminated due to connection timeout'),
+    ],
+    [
+      'a transaction whose connection dropped',
+      new Error('Client has encountered a connection error and is not queryable'),
+    ],
+    [
+      'a server shutting down',
+      prismaError('P2010', '57P01', 'terminating connection due to administrator command'),
+    ],
+  ])('is %s', (_what, error) => {
+    expect(isUnavailable(error)).toBe(true);
+  });
+
+  it('is not an answer Postgres gave, nor something else that broke', () => {
+    for (const error of [NOT_FOUND, unique('P2002', LINK_SLUG_UNIQUE), new Error('x'), null, 'x'])
+      expect(isUnavailable(error)).toBe(false);
   });
 });
 

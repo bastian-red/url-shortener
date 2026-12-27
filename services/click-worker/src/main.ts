@@ -9,6 +9,8 @@ import { healthReport, pipelineStats, startHealthServer } from './health';
 import { ClickWorker } from './worker';
 import { ensurePartitions, pruneVisitorSets } from './writer';
 
+const STOP_DEADLINE_MS = 8000;
+
 /** One JSON line per event, so the logs are greppable and parseable alike. */
 function log(event: string, data: Record<string, unknown> = {}): void {
   process.stdout.write(
@@ -32,6 +34,16 @@ async function main(): Promise<void> {
   });
   pool.on('error', () => undefined);
   const redis = new Redis(config.redisUrl, { maxRetriesPerRequest: null, lazyConnect: false });
+  let redisDown = false;
+  redis.on('error', (error) => {
+    // Once per outage: the client tries again every two seconds.
+    if (!redisDown) log('redis_connection_lost', { error: String(error) });
+    redisDown = true;
+  });
+  redis.on('ready', () => {
+    if (redisDown) log('redis_connection_back');
+    redisDown = false;
+  });
 
   const maintenance = async () => {
     const client = await pool.connect();
@@ -62,8 +74,6 @@ async function main(): Promise<void> {
     claimIdleMs: config.claimIdleMs,
     log,
   });
-  await worker.ensureGroup();
-  worker.start();
 
   const statsTimer = setInterval(() => log('stats', { ...worker.stats }), 60_000);
   const server = startHealthServer(
@@ -71,24 +81,43 @@ async function main(): Promise<void> {
     () => healthReport(redis, pool, geo.problem, config.version, startedAt),
     () => pipelineStats(redis, worker.stats),
   );
-  log('started', {
-    healthPort: config.healthPort,
-    batchSize: config.batchSize,
-    geoip: geo.problem === null,
-  });
 
+  let stopping = false;
   const shutdown = async (signal: string) => {
+    stopping = true;
     log('stopping', { signal });
+    // The last resort, for a Postgres that hangs. Docker kills at ten seconds, and what
+    // was not finished is still in the stream.
+    setTimeout(() => {
+      log('stop_timed_out', { ...worker.stats });
+      process.exit(0);
+    }, STOP_DEADLINE_MS).unref();
     clearInterval(maintenanceTimer);
     clearInterval(statsTimer);
     server.close();
     await worker.stop();
-    await Promise.allSettled([pool.end(), redis.quit()]);
+    redis.disconnect();
+    await pool.end();
     log('stopped', { ...worker.stats });
     process.exit(0);
   };
   process.once('SIGTERM', () => void shutdown('SIGTERM'));
   process.once('SIGINT', () => void shutdown('SIGINT'));
+
+  // Last, because it waits for Redis: until then /health answers and a stop works.
+  try {
+    await worker.ensureGroup();
+  } catch (error) {
+    if (stopping) return;
+    throw error;
+  }
+  if (stopping) return;
+  worker.start();
+  log('started', {
+    healthPort: config.healthPort,
+    batchSize: config.batchSize,
+    geoip: geo.problem === null,
+  });
 }
 
 main().catch((error: unknown) => {

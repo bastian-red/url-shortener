@@ -33,6 +33,14 @@ import { LinksService } from '../links/links.service';
 /** Rows per dimension. The web app shows the top few and folds the rest into "Other". */
 export const BREAKDOWN_LIMIT = 25;
 
+/**
+ * The years a report covers. Postgres, `pg` and JavaScript disagree on how the first and
+ * the last ones are written, and shifting them to a time zone can leave the four-digit
+ * years altogether.
+ */
+const FIRST_INSTANT = Date.UTC(1970, 0, 1);
+const LAST_INSTANT = Date.UTC(9999, 0, 1);
+
 export function isTimeZone(tz: string): boolean {
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: tz });
@@ -67,6 +75,11 @@ export class AnalyticsService {
     }
     const from = new Date(query.from);
     const to = new Date(query.to);
+    if (from.getTime() < FIRST_INSTANT || to.getTime() > LAST_INSTANT) {
+      throw new DomainError('INVALID', 'A report covers dates from the year 1970 to 9998.', {
+        field: from.getTime() < FIRST_INSTANT ? 'from' : 'to',
+      });
+    }
 
     // Only a range that has fully closed is cached. A range ending in the
     // current hour is still being written to, and a cached copy would hide the

@@ -6,11 +6,11 @@
  * browser's EventSource reconnects on its own. A comment line every 15 seconds
  * keeps proxies from closing an idle stream.
  */
-import { Controller, Get, Param, Req, Res } from '@nestjs/common';
+import { Controller, Get, Param, Res } from '@nestjs/common';
 import { PrismaService } from '../infra/prisma.service';
 import { SkipThrottle } from '@nestjs/throttler';
-import type { SessionUser } from '@links/shared';
-import type { Request, Response } from 'express';
+import { DomainError, type LiveClick, type SessionUser } from '@links/shared';
+import type { Response } from 'express';
 import { z } from 'zod';
 
 import { CurrentUser } from '../common/session.guard';
@@ -29,15 +29,48 @@ export const KEEPALIVE_MS = 15_000;
 /** The ledger's feed covers the newest links only: one subscription each. */
 export const LEDGER_LIVE_LINKS = 100;
 
-function openStream(response: Response): void {
-  response.writeHead(200, {
-    'content-type': 'text/event-stream; charset=utf-8',
-    'cache-control': 'no-cache, no-transform',
-    connection: 'keep-alive',
-    // Tells nginx-style proxies not to buffer the stream.
-    'x-accel-buffering': 'no',
+/**
+ * Stream the clicks of `linkIds` until the browser leaves or the server stops.
+ *
+ * Subscribed BEFORE the headers go out, so a client that sees the stream open
+ * (EventSource `open`) is already receiving: a click in between would otherwise be
+ * published to nobody. While Redis is down the request waits, the page says
+ * "Connecting", and the stream opens when Redis is back.
+ */
+async function streamClicks(hub: LiveHub, response: Response, linkIds: string[]): Promise<void> {
+  const open = () => {
+    if (response.headersSent) return;
+    response.writeHead(200, {
+      'content-type': 'text/event-stream; charset=utf-8',
+      'cache-control': 'no-cache, no-transform',
+      connection: 'keep-alive',
+      // Tells nginx-style proxies not to buffer the stream.
+      'x-accel-buffering': 'no',
+    });
+    response.write(': connected\n\n');
+  };
+  const send = (click: LiveClick) => {
+    if (response.writableEnded) return;
+    open();
+    response.write(`id: ${click.id}\nevent: click\ndata: ${JSON.stringify(click)}\n\n`);
+  };
+
+  const subscriptions = linkIds.map((id) => hub.listen(id, send));
+  response.on('close', () => {
+    hub.streams.delete(response);
+    for (const { stop } of subscriptions) stop();
   });
-  response.write(': connected\n\n');
+  try {
+    await Promise.all(subscriptions.map(({ ready }) => ready));
+  } catch {
+    // Only a stop ends the wait this way.
+    throw new DomainError('UNAVAILABLE', 'The server is stopping. Try again in a moment.');
+  }
+  if (response.destroyed) return;
+  open();
+  hub.streams.add(response);
+  const keepalive = setInterval(() => response.write(': keepalive\n\n'), KEEPALIVE_MS);
+  response.on('close', () => clearInterval(keepalive));
 }
 
 @Controller('links/:id/live')
@@ -57,24 +90,11 @@ export class LiveController {
   async stream(
     @CurrentUser() user: SessionUser,
     @Param('id', new ZodPipe(idParam)) id: string,
-    @Req() request: Request,
     @Res() response: Response,
   ): Promise<void> {
     await this.links.owned(user, id);
 
-    // Subscribe BEFORE the headers go out, so a client that sees the stream
-    // open (EventSource `open`) is already receiving: a click in between would
-    // otherwise be published to nobody.
-    const unsubscribe = await this.hub.listen(id, (click) => {
-      response.write(`id: ${click.id}\nevent: click\ndata: ${JSON.stringify(click)}\n\n`);
-    });
-    openStream(response);
-    const keepalive = setInterval(() => response.write(': keepalive\n\n'), KEEPALIVE_MS);
-
-    request.on('close', () => {
-      clearInterval(keepalive);
-      void unsubscribe();
-    });
+    await streamClicks(this.hub, response, [id]);
   }
 }
 
@@ -92,26 +112,17 @@ export class LedgerLiveController {
 
   @SkipThrottle({ default: true, auth: true, create: true })
   @Get()
-  async stream(
-    @CurrentUser() user: SessionUser,
-    @Req() request: Request,
-    @Res() response: Response,
-  ): Promise<void> {
+  async stream(@CurrentUser() user: SessionUser, @Res() response: Response): Promise<void> {
     const links = await this.prisma.client.link.findMany({
       where: { userId: user.id, deletedAt: null },
       orderBy: { createdAt: 'desc' },
       select: { id: true },
       take: LEDGER_LIVE_LINKS,
     });
-    const send = (click: { id: string }) =>
-      response.write(`id: ${click.id}\nevent: click\ndata: ${JSON.stringify(click)}\n\n`);
-    // Subscribed before the headers, for the same reason as above.
-    const unsubscribers = await Promise.all(links.map((link) => this.hub.listen(link.id, send)));
-    openStream(response);
-    const keepalive = setInterval(() => response.write(': keepalive\n\n'), KEEPALIVE_MS);
-    request.on('close', () => {
-      clearInterval(keepalive);
-      for (const unsubscribe of unsubscribers) void unsubscribe();
-    });
+    await streamClicks(
+      this.hub,
+      response,
+      links.map((link) => link.id),
+    );
   }
 }

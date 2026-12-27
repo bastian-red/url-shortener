@@ -15,6 +15,7 @@ import { Redis } from 'ioredis';
 import { liveClickSchema, type LiveClick } from '@links/shared';
 
 import { API_CONFIG, type ApiConfig } from '../config/config';
+import { closeRedis } from '../infra/close-redis';
 
 type Listener = (click: LiveClick) => void;
 
@@ -24,6 +25,8 @@ export const LIVE_CHANNEL_PREFIX = 'live:';
 export class LiveHub implements OnModuleInit, OnModuleDestroy {
   private readonly subscriber: Redis;
   private readonly listeners = new Map<string, Set<Listener>>();
+  /** The open feeds. They never finish on their own, so a stop has to end them. */
+  readonly streams = new Set<{ end(): unknown }>();
 
   constructor(@Inject(API_CONFIG) config: ApiConfig) {
     this.subscriber = new Redis(config.redisUrl, { lazyConnect: true, maxRetriesPerRequest: null });
@@ -51,26 +54,28 @@ export class LiveHub implements OnModuleInit, OnModuleDestroy {
   }
 
   async onModuleDestroy(): Promise<void> {
-    await this.subscriber.quit();
+    for (const stream of this.streams) stream.end();
+    await closeRedis(this.subscriber);
   }
 
-  /** Returns the unsubscribe function. */
-  async listen(linkId: string, listener: Listener): Promise<() => Promise<void>> {
-    let set = this.listeners.get(linkId);
-    if (set === undefined) {
-      set = new Set();
-      this.listeners.set(linkId, set);
-      await this.subscriber.subscribe(`${LIVE_CHANNEL_PREFIX}${linkId}`);
-    }
-    set.add(listener);
-    return async () => {
-      const current = this.listeners.get(linkId);
-      if (current === undefined) return;
-      current.delete(listener);
-      if (current.size === 0) {
+  /**
+   * `ready` settles once clicks are arriving. While Redis is down that is when it comes
+   * back, so `stop` is returned at once: the viewer may leave before then.
+   */
+  listen(linkId: string, listener: Listener): { ready: Promise<unknown>; stop: () => void } {
+    const channel = `${LIVE_CHANNEL_PREFIX}${linkId}`;
+    const set = this.listeners.get(linkId) ?? new Set();
+    this.listeners.set(linkId, set.add(listener));
+    return {
+      // Asked for every viewer, not the first alone: a second one must not be told it is
+      // live while the first is still waiting. Redis ignores a repeated subscription.
+      ready: this.subscriber.subscribe(channel),
+      stop: () => {
+        set.delete(listener);
+        if (set.size > 0 || this.listeners.get(linkId) !== set) return;
         this.listeners.delete(linkId);
-        await this.subscriber.unsubscribe(`${LIVE_CHANNEL_PREFIX}${linkId}`).catch(() => undefined);
-      }
+        this.subscriber.unsubscribe(channel).catch(() => undefined);
+      },
     };
   }
 

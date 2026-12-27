@@ -134,8 +134,9 @@ func run(log *slog.Logger) error {
 	}
 
 	// Stop taking requests, then flush the clicks already accepted: a deploy
-	// must not drop the last second of traffic on the floor.
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	// must not drop the last second of traffic on the floor. Eight seconds, because
+	// Docker kills at ten and, with Redis down, the queue takes all the time it is given.
+	ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 	defer cancel()
 	if err := srv.Shutdown(ctx); err != nil {
 		log.Error("redirect: http shutdown", "err", err)

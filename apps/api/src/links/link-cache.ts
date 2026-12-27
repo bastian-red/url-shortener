@@ -13,7 +13,7 @@
  */
 import type { Redis } from 'ioredis';
 
-import { LINK_CACHE_PREFIX, type LinkCache } from '@links/shared';
+import { DomainError, LINK_CACHE_PREFIX, type LinkCache } from '@links/shared';
 
 export interface CacheableLink {
   id: string;
@@ -47,7 +47,18 @@ export async function writeThrough(
 ): Promise<void> {
   const key = `${LINK_CACHE_PREFIX}${slug}`;
   // MULTI so a reader never sees a half-written hash (new url, old dis).
-  const result = await redis.multi().hset(key, cacheRecord(link)).expire(key, ttlSeconds).exec();
+  const result = await redis
+    .multi()
+    .hset(key, cacheRecord(link))
+    .expire(key, ttlSeconds)
+    .exec()
+    .catch((error: unknown) => {
+      console.error('[api] redirect cache write failed:', String(error));
+      throw new DomainError(
+        'UNAVAILABLE',
+        'Nothing was changed: the service that opens short links could not be told about it. Try again in a moment.',
+      );
+    });
   const failed = result?.find(([error]) => error !== null);
   if (result === null || failed !== undefined) {
     throw new Error(

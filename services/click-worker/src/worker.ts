@@ -16,6 +16,9 @@ import { writeBatch } from './writer';
  * reclaims it (XAUTOCLAIM, after `claimIdleMs`) inserts nothing new.
  */
 
+/** How long a stop waits for the batch in hand before it drops the connection to Redis. */
+const STOP_GRACE_MS = 3000;
+
 export interface WorkerDeps {
   redis: Redis;
   pool: Pool;
@@ -69,10 +72,19 @@ export class ClickWorker {
     this.stopped = this.loop();
   }
 
-  /** Finish the batch in hand, then return. */
-  async stop(): Promise<void> {
+  /**
+   * Finish the batch in hand, then return. A batch cut short is safe: its entries were
+   * never acknowledged, so the next worker reclaims them.
+   */
+  async stop(graceMs = STOP_GRACE_MS): Promise<void> {
     this.running = false;
+    const { redis } = this.deps;
+    // Commands wait for a Redis that is down for as long as it is down, and the loop
+    // waits with them. Closing the connection is what makes them fail.
+    if (redis.status !== 'ready') redis.disconnect();
+    const timer = setTimeout(() => redis.disconnect(), graceMs);
     await this.stopped;
+    clearTimeout(timer);
   }
 
   private async loop(): Promise<void> {
@@ -97,7 +109,10 @@ export class ClickWorker {
         await this.process(entriesOf(reply));
       } catch (error) {
         this.stats.failedBatches += 1;
+        if (!this.running) return;
         this.deps.log('batch_failed', { error: String(error) });
+        // A Redis that came back empty has no consumer group, and every read fails.
+        if (String(error).includes('NOGROUP')) await this.ensureGroup().catch(() => undefined);
         // Back off: the entries stay pending and are retried by reclaim().
         await new Promise((resolve) => setTimeout(resolve, 1000));
       }

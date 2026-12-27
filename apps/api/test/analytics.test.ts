@@ -113,4 +113,40 @@ describe('refused queries', () => {
     expect(reply.status).toBe(400);
     expect(reply.body).toMatchObject({ code: 'INVALID' });
   });
+
+  // Postgres refuses the year 0 and answered 500, and a shift to the reader's time zone
+  // can leave the last year.
+  it.each([
+    ['0000-01-01T00:00:00.000Z', '0000-01-02T00:00:00.000Z', 'from'],
+    ['1969-12-31T23:00:00.000Z', '1970-01-02T00:00:00.000Z', 'from'],
+    ['9999-12-30T00:00:00.000Z', '9999-12-31T23:00:00.000Z', 'to'],
+  ])('refuses %s to %s, and says which years it covers', async (from, to, field) => {
+    const reply = await call(
+      harness,
+      'GET',
+      `/links/${heroId}/analytics?${new URLSearchParams({ from, to }).toString()}`,
+      { user: DEMO },
+    );
+    expect([reply.status, reply.body]).toEqual([
+      400,
+      {
+        code: 'INVALID',
+        message: 'A report covers dates from the year 1970 to 9998.',
+        details: { field },
+      },
+    ]);
+  });
+
+  it.each([
+    ['1970-01-01T00:00:00.000Z', '1970-01-08T00:00:00.000Z', 'Etc/GMT+12'],
+    ['9998-12-25T00:00:00.000Z', '9999-01-01T00:00:00.000Z', 'Pacific/Kiritimati'],
+  ])('answers for the last dates it covers, %s to %s in %s', async (from, to, tz) => {
+    const reply = await call(
+      harness,
+      'GET',
+      `/links/${heroId}/analytics?${new URLSearchParams({ from, to, tz }).toString()}`,
+      { user: DEMO },
+    );
+    expect(reply.status).toBe(200);
+  });
 });

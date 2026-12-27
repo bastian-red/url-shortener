@@ -14,7 +14,8 @@
  *
  * The throttler's storage is Redis rather than the default in-memory one,
  * because a limit that resets when a process restarts, and that counts
- * separately on each replica, is not a limit.
+ * separately on each replica, is not a limit. `common/throttle.ts` says what happens
+ * while Redis is down.
  */
 import { APP_FILTER, APP_GUARD } from '@nestjs/core';
 import { Module } from '@nestjs/common';
@@ -28,7 +29,7 @@ import { AuthController } from './auth/auth.controller';
 import { AuthService } from './auth/auth.service';
 import { DomainErrorFilter } from './common/domain-error.filter';
 import { SessionGuard } from './common/session.guard';
-import { throttlers } from './common/throttle';
+import { FallbackThrottlerStorage, throttlers } from './common/throttle';
 import { HealthController } from './health/health.controller';
 import { HealthService } from './health/health.service';
 import { InfraModule } from './infra/infra.module';
@@ -46,7 +47,7 @@ import { StatusController } from './status/status.controller';
       inject: [API_CONFIG, RedisService],
       useFactory: (config: ApiConfig, redis: RedisService) => ({
         throttlers: throttlers(config),
-        storage: new ThrottlerStorageRedisService(redis.client),
+        storage: new FallbackThrottlerStorage(new ThrottlerStorageRedisService(redis.client)),
       }),
     }),
   ],

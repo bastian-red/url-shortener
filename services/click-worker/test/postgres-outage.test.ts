@@ -3,7 +3,6 @@
  * 'error' on a dropped connection, and nothing listened.
  */
 import { spawn, type ChildProcess } from 'node:child_process';
-import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { join } from 'node:path';
 
 import { Redis } from 'ioredis';
@@ -11,6 +10,8 @@ import pg from 'pg';
 import { afterAll, beforeAll, expect, it, vi } from 'vitest';
 
 import { CLICK_STREAM } from '@links/shared';
+
+import { proxyTo } from './proxy';
 
 const DATABASE_URL = process.env.DATABASE_URL ?? '';
 const REDIS_URL = process.env.REDIS_URL ?? '';
@@ -21,31 +22,9 @@ const pool = new pg.Pool({ connectionString: DATABASE_URL, max: 2 });
 const redis = new Redis(REDIS_URL, { lazyConnect: true });
 const userId = `coutageuser${String(Date.now())}`.padEnd(25, '0');
 const linkId = `coutagelink${String(Date.now())}`.padEnd(25, '0');
+let postgresProxy: Awaited<ReturnType<typeof proxyTo>>;
 let worker: ChildProcess | undefined;
 let output = '';
-
-/** The real Postgres behind a port this test can close, so the other suites keep theirs. */
-const target = new URL(DATABASE_URL);
-const open = new Set<Socket>();
-const proxy = createServer((client) => {
-  const upstream = connect(Number(target.port || 5432), target.hostname);
-  for (const socket of [client, upstream]) {
-    open.add(socket);
-    socket.on('error', () => socket.destroy());
-    socket.on('close', () => {
-      open.delete(socket);
-      client.destroy();
-      upstream.destroy();
-    });
-  }
-  client.pipe(upstream).pipe(client);
-});
-const listen = (port: number) => new Promise<void>((resolve) => proxy.listen(port, resolve));
-const cut = () =>
-  new Promise<void>((resolve) => {
-    proxy.close(() => resolve());
-    for (const socket of open) socket.destroy();
-  });
 
 async function click(): Promise<void> {
   const pipeline = redis.pipeline();
@@ -69,6 +48,7 @@ const postgres = (status: string) =>
   });
 
 beforeAll(async () => {
+  postgresProxy = await proxyTo(DATABASE_URL);
   await redis.connect();
   await redis.del(CLICK_STREAM);
   await pool.query(
@@ -83,7 +63,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   worker?.kill('SIGKILL');
-  await cut();
+  postgresProxy.cut();
   await pool.query('DELETE FROM users WHERE id = $1', [userId]);
   await redis.del(CLICK_STREAM);
   await pool.end();
@@ -91,14 +71,10 @@ afterAll(async () => {
 });
 
 it('stays up without Postgres, and stores the clicks that arrived meanwhile once it is back', async () => {
-  await listen(0);
-  const { port } = proxy.address() as AddressInfo;
-  const url = new URL(DATABASE_URL);
-  url.host = `localhost:${String(port)}`;
   worker = spawn(process.execPath, [join(__dirname, '..', 'dist', 'main.js')], {
     env: {
       PATH: process.env.PATH,
-      DATABASE_URL: url.toString(),
+      DATABASE_URL: postgresProxy.url,
       REDIS_URL,
       VISITOR_HASH_SECRET: 'integration-visitor-secret',
       GEOIP_DB_PATH: '/nonexistent',
@@ -114,7 +90,7 @@ it('stays up without Postgres, and stores the clicks that arrived meanwhile once
   await click();
   await vi.waitFor(async () => expect(await stored()).toBe(COUNT), { timeout: 15_000 });
 
-  await cut();
+  postgresProxy.cut();
   await click();
   await vi.waitFor(async () => expect(await health()).toEqual(postgres('fail')), {
     timeout: 5_000,
@@ -122,7 +98,7 @@ it('stays up without Postgres, and stores the clicks that arrived meanwhile once
   await vi.waitFor(() => expect(output).toContain('batch_failed'), { timeout: 5_000 });
   expect(output).toContain('postgres_connection_lost');
 
-  await listen(port);
+  await postgresProxy.restore();
   await vi.waitFor(async () => expect(await stored()).toBe(2 * COUNT), { timeout: 15_000 });
   expect(await health()).toEqual(postgres('ok'));
   expect(worker.exitCode).toBeNull();

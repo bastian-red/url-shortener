@@ -51,6 +51,7 @@ describe('HTTP_STATUS', () => {
     expect(HTTP_STATUS.GONE).toBe(410);
     expect(HTTP_STATUS.FORBIDDEN).toBe(403);
     expect(HTTP_STATUS.UNPROCESSABLE).toBe(422);
+    expect(HTTP_STATUS.UNAVAILABLE).toBe(503);
   });
 
   it('inverts back to the code that produced it', () => {
