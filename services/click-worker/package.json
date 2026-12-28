@@ -23,7 +23,7 @@
   "dependencies": {
     "@links/shared": "workspace:*",
     "ioredis": "^5.4.2",
-    "isbot": "^5.2.6",
+    "isbot": "^5.2.8",
     "maxmind": "^4.3.22",
     "pg": "^8.13.1",
     "ua-parser-js": "^1.0.42",
