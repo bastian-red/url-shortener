@@ -63,6 +63,8 @@ export interface ApiConfig {
   workerInternalUrl: string;
   rateLimitGlobal: number;
   rateLimitAuth: number;
+  /** Sign-ins to one account, from anywhere, per fifteen minutes. */
+  rateLimitAccount: number;
   rateLimitCreate: number;
   /** Must match the redirect service's, so a write-through record and a miss-populated one live as long. */
   linkCacheTtlSeconds: number;
@@ -90,6 +92,7 @@ const ENV_NAMES: Record<string, string> = {
   workerInternalUrl: 'WORKER_INTERNAL_URL',
   rateLimitGlobal: 'RATE_LIMIT_GLOBAL',
   rateLimitAuth: 'RATE_LIMIT_AUTH',
+  rateLimitAccount: 'RATE_LIMIT_ACCOUNT',
   rateLimitCreate: 'RATE_LIMIT_CREATE',
   linkCacheTtlSeconds: 'LINK_CACHE_TTL_SECONDS',
   analyticsCacheTtlSeconds: 'ANALYTICS_CACHE_TTL_SECONDS',
@@ -122,6 +125,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     workerInternalUrl: httpUrl.transform((value) => value.replace(/\/+$/u, '')),
     rateLimitGlobal: positiveInt,
     rateLimitAuth: positiveInt,
+    rateLimitAccount: positiveInt.default(20),
     rateLimitCreate: positiveInt,
     linkCacheTtlSeconds: positiveInt.default(86_400),
     analyticsCacheTtlSeconds: positiveInt.default(60),
@@ -140,6 +144,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     workerInternalUrl: env.WORKER_INTERNAL_URL,
     rateLimitGlobal: env.RATE_LIMIT_GLOBAL,
     rateLimitAuth: env.RATE_LIMIT_AUTH,
+    rateLimitAccount: env.RATE_LIMIT_ACCOUNT,
     rateLimitCreate: env.RATE_LIMIT_CREATE,
     // Blank in .env.example means "the default", not zero.
     linkCacheTtlSeconds: blankToUndefined(env.LINK_CACHE_TTL_SECONDS),

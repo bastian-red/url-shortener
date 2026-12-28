@@ -152,10 +152,10 @@ describe('without Redis', () => {
       ).status;
     const answers = await without(redis, async () => {
       const statuses: number[] = [];
-      for (let i = 0; i < 6; i += 1) statuses.push(await signIn());
+      for (let i = 0; i < 11; i += 1) statuses.push(await signIn());
       return statuses;
     });
-    expect(answers).toEqual([400, 400, 400, 400, 400, 429]);
+    expect(answers).toEqual([...Array<number>(10).fill(400), 429]);
   });
 
   it('a live feed opens once Redis is back', async () => {

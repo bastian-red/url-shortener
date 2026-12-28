@@ -86,6 +86,7 @@ export TRUST_PROXY_HOPS=1
 export GEOIP_DB_PATH="$ROOT/data/test/GeoIP2-City-Test.mmdb"
 export RATE_LIMIT_GLOBAL=100000
 export RATE_LIMIT_AUTH=90000
+export RATE_LIMIT_ACCOUNT=90000
 export RATE_LIMIT_CREATE=90000
 
 check_reachable() {

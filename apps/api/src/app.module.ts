@@ -47,6 +47,7 @@ import { StatusController } from './status/status.controller';
       inject: [API_CONFIG, RedisService],
       useFactory: (config: ApiConfig, redis: RedisService) => ({
         throttlers: throttlers(config),
+        errorMessage: 'Too many requests. Wait a few minutes and try again.',
         storage: new FallbackThrottlerStorage(new ThrottlerStorageRedisService(redis.client)),
       }),
     }),

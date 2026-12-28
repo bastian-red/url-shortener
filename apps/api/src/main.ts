@@ -35,9 +35,9 @@ async function main(): Promise<void> {
 
   useJsonBody(app);
 
-  // Anonymous budgets key on the client address, which the web app forwards in
-  // `x-forwarded-for`. One hop is trusted -- the web server -- and not more:
-  // trusting every hop means trusting a header the browser can set.
+  // For a proxy in front of this API, which is the one hop trusted: trusting every hop
+  // means trusting a header the browser can set. The web server does not use it, it signs
+  // the visitor's address (common/throttle.ts).
   app.set('trust proxy', 1);
 
   // Exactly one origin, and it is the web app. `credentials: true` so the browser

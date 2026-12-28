@@ -30,6 +30,9 @@ cd "$ROOT"
 # Caller env > .env > .env.example (scripts/load-env.sh says why).
 # shellcheck source=scripts/load-env.sh
 . scripts/load-env.sh
+# The documented sign-in budgets, whatever this machine's .env says: the tests count them.
+export RATE_LIMIT_AUTH=10
+export RATE_LIMIT_ACCOUNT=20
 
 BASE_DB_URL="${DATABASE_URL:-postgresql://links:links@localhost:5442/links?schema=public}"
 export DATABASE_URL="${INTEGRATION_DATABASE_URL:-${BASE_DB_URL/\/links\?/\/links_it?}}"

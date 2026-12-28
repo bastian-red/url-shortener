@@ -23,11 +23,11 @@ import 'server-only';
  *
  * **Anonymous calls carry the browser's address.** The API rate-limits sign-in
  * and sign-up per address, and every request it sees comes from this server;
- * without `x-forwarded-for` everybody in the world would share one budget.
+ * without the visitor's signed address everybody in the world would share one budget.
  * Signed-in calls are limited per user and need nothing extra.
  */
 import type { SessionUser } from '@links/shared';
-import { mintServiceToken } from '@links/shared/server';
+import { mintServiceToken, visitorHeaders } from '@links/shared/server';
 import type { z } from 'zod';
 
 import { headers } from 'next/headers';
@@ -53,19 +53,15 @@ interface RequestOptions {
 }
 
 /**
- * The browser's address as this server received it: the first entry of an
- * incoming `x-forwarded-for` (a proxy in front of Next), else `x-real-ip`.
- * Null when neither exists, which is local development, where the API then sees
- * this server's address -- correct, since there is only one browser.
+ * Who an anonymous call is for, signed so the API can believe it. Without it every sign-in
+ * in the world would share this server's one address and one budget.
  */
-async function clientAddress(): Promise<string | null> {
+async function visitor(): Promise<Record<string, string>> {
   try {
-    const incoming = await headers();
-    const forwarded = incoming.get('x-forwarded-for')?.split(',')[0]?.trim();
-    return forwarded || incoming.get('x-real-ip') || null;
+    return visitorHeaders(await headers(), authSecret());
   } catch {
     // Outside a request (a build-time render): no browser, no address.
-    return null;
+    return {};
   }
 }
 
@@ -76,14 +72,14 @@ async function call<T>(
   schema: z.ZodType<T>,
   options: RequestOptions,
 ): Promise<T> {
-  const address = user === null ? await clientAddress() : null;
   const response = await fetch(`${baseUrl}${path}`, {
     method: options.method ?? 'GET',
     headers: {
       // `null` for the public routes (auth, status): there is no session,
       // so there is nobody to mint a token for, and the address is forwarded.
-      ...(user === null ? {} : { authorization: `Bearer ${mintServiceToken(user, authSecret())}` }),
-      ...(address === null ? {} : { 'x-forwarded-for': address }),
+      ...(user === null
+        ? await visitor()
+        : { authorization: `Bearer ${mintServiceToken(user, authSecret())}` }),
       ...(options.body === undefined ? {} : { 'content-type': 'application/json' }),
     },
     ...(options.body === undefined ? {} : { body: JSON.stringify(options.body) }),
